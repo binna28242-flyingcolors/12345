@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>모두의 수학 게임 (UDL 기반)</title>
+    <style>
+        /* 테블릿 및 터치 친화적 UDL UI 설계 */
+        :root {
+            --primary-color: #4CAF50;
+            --bg-color: #f0f8ff;
+            --text-color: #333;
+            --card-bg: #ffffff;
+        }
+
+        body {
+            font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        #game-container {
+            background-color: var(--card-bg);
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            padding: 30px;
+            max-width: 800px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        /* 시각적 명료성을 위한 큰 글씨 */
+        h1 { font-size: 2.5em; color: var(--primary-color); margin-bottom: 10px; }
+        .level-indicator { font-size: 1.5em; font-weight: bold; color: #ff9800; margin-bottom: 20px; }
+        
+        .question-text { font-size: 2em; margin-bottom: 15px; word-break: keep-all; }
+        .visual-aid { font-size: 4em; margin: 20px 0; letter-spacing: 10px; }
+        .equation { font-size: 3em; font-weight: bold; margin-bottom: 30px; color: #2196F3; }
+
+        /* 행동 및 표현을 위한 큰 터치 버튼 */
+        .options {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+
+        .btn-option {
+            font-size: 2.5em;
+            padding: 20px 40px;
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 15px;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            transition: transform 0.1s;
+        }
+
+        .btn-option:active { transform: scale(0.95); }
+
+        /* UDL 음성 지원 버튼 */
+        .btn-speak {
+            font-size: 1.5em;
+            padding: 15px 30px;
+            background-color: #9C27B0;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            margin-bottom: 20px;
+        }
+
+        /* 피드백 애니메이션 */
+        #feedback {
+            font-size: 2.5em;
+            font-weight: bold;
+            margin-top: 20px;
+            min-height: 40px;
+        }
+        
+        .correct { color: #4CAF50; animation: pop 0.5s ease; }
+        .wrong { color: #F44336; animation: shake 0.5s ease; }
+
+        @keyframes pop { 0% { transform: scale(1); } 50% { transform: scale(1.2); } 100% { transform: scale(1); } }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+
+        /* 시작 화면 */
+        #start-screen, #end-screen { display: none; }
+        .active { display: block !important; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- 시작 화면 -->
+        <div id="start-screen" class="active">
+            <h1>재미있는 수학 놀이</h1>
+            <p style="font-size: 1.5em; color: #666;">사과부터 상자까지, 함께 세어볼까요?</p>
+            <button class="btn-option" onclick="startGame()" style="margin-top: 30px;">시작하기 🚀</button>
+        </div>
+
+        <!-- 게임 화면 -->
+        <div id="play-screen" style="display: none;">
+            <div class="level-indicator" id="level-text">1단계: 아주 쉬운 단어</div>
+            
+            <!-- 다양한 방식의 표상 제공 (텍스트, 소리, 그림, 수식) -->
+            <button class="btn-speak" onclick="speakQuestion()">🔊 문제 읽어주기</button>
+            <div class="question-text" id="question-text"></div>
+            <div class="visual-aid" id="visual-aid"></div>
+            <div class="equation" id="equation"></div>
+            
+            <div class="options" id="options"></div>
+            <div id="feedback"></div>
+        </div>
+
+        <!-- 종료 화면 -->
+        <div id="end-screen">
+            <h1>참 잘했어요! 🌟</h1>
+            <p style="font-size: 2em;">모든 문제를 풀었습니다.</p>
+            <button class="btn-option" onclick="resetGame()">다시 하기 🔄</button>
+        </div>
+    </div>
+
+    <script>
+        /* 
+         * 학습 데이터 설계 (UDL 기반 난이도 점진적 상승)
+         * 1단계: 일상적인 쉬운 단어, 1:1 직관적 그림, 5 이하 연산 (중증 장애 학생 타겟)
+         * 2단계: 조금 더 긴 문장, 10 이하 연산
+         * 3단계: '추가', '차이' 등 추상적 단어 사용, 그림 축소, 20 이하 연산 (초등 3~4학년 수준 타겟)
+         */
+        const questions = [
+            // 1단계
+            {
+                level: "1단계: 아주 쉬운 덧셈",
+                text: "사과 한 개, 사과 한 개. 모두 몇 개?",
+                visual: "🍎 + 🍎",
+                equation: "1 + 1 = ?",
+                answer: 2,
+                options: [1, 2, 3],
+                tts: "사과 한 개와 사과 한 개가 있어요. 모두 몇 개일까요?"
+            },
+            {
+                level: "1단계: 아주 쉬운 뺄셈",
+                text: "빵 두 개에서 한 개를 먹었어. 몇 개 남아?",
+                visual: "🥐🥐 ➔ 🏃",
+                equation: "2 - 1 = ?",
+                answer: 1,
+                options: [1, 2, 4],
+                tts: "빵 두 개에서 한 개를 먹었어요. 몇 개가 남을까요?"
+            },
+            // 2단계
+            {
+                level: "2단계: 조금 더 큰 수",
+                text: "자동차 세 대가 있어. 두 대가 더 왔어. 전부는?",
+                visual: "🚗🚗🚗 + 🚗🚗",
+                equation: "3 + 2 = ?",
+                answer: 5,
+                options: [4, 5, 6],
+                tts: "자동차 세 대가 있는데 두 대가 더 왔어요. 전부는 몇 대일까요?"
+            },
+            {
+                level: "2단계: 빼기 연습",
+                text: "풍선 다섯 개 중 세 개가 날아갔어. 남은 풍선은?",
+                visual: "🎈🎈🎈🎈🎈 ➔ 💨",
+                equation: "5 - 3 = ?",
+                answer: 2,
+                options: [2, 3, 4],
+                tts: "풍선 다섯 개 중 세 개가 날아갔어요. 남은 풍선은 몇 개일까요?"
+            },
+            // 3단계 (초등 3~4학년 수준 학생 타겟)
+            {
+                level: "3단계: 도전! 단어와 숫자",
+                text: "상자 15개가 있습니다. 여기에 4개를 추가하면 총합은 얼마인가요?",
+                visual: "📦 15개 + 📦 4개",
+                equation: "15 + 4 = ?",
+                answer: 19,
+                options: [18, 19, 20],
+                tts: "상자 열다섯 개가 있습니다. 여기에 네 개를 추가하면 총합은 얼마인가요?"
+            },
+            {
+                level: "3단계: 도전! 뺄셈 응용",
+                text: "구슬 20개 중에서 친구에게 6개를 주었습니다. 나와 친구의 구슬 차이는 생각하지 말고, 나에게 남은 수량은?",
+                visual: "🔮 20 - 6",
+                equation: "20 - 6 = ?",
+                answer: 14,
+                options: [12, 14, 16],
+                tts: "구슬 스무 개 중에서 친구에게 여섯 개를 주었습니다. 나에게 남은 수량은 몇 개일까요?"
+            }
+        ];
+
+        let currentIndex = 0;
+
+        function startGame() {
+            document.getElementById('start-screen').classList.remove('active');
+            document.getElementById('play-screen').style.display = 'block';
+            currentIndex = 0;
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            const q = questions[currentIndex];
+            document.getElementById('level-text').innerText = q.level;
+            document.getElementById('question-text').innerText = q.text;
+            document.getElementById('visual-aid').innerText = q.visual;
+            document.getElementById('equation').innerText = q.equation;
+            document.getElementById('feedback').innerText = "";
+            document.getElementById('feedback').className = "";
+
+            const optionsContainer = document.getElementById('options');
+            optionsContainer.innerHTML = "";
+            
+            q.options.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'btn-option';
+                btn.innerText = opt;
+                btn.onclick = () => checkAnswer(opt);
+                optionsContainer.appendChild(btn);
+            });
+
+            // 화면 전환 시 자동으로 음성 읽어주기 (선택 사항)
+            // speakQuestion(); 
+        }
+
+        function checkAnswer(selected) {
+            const q = questions[currentIndex];
+            const feedback = document.getElementById('feedback');
+            
+            if(selected === q.answer) {
+                feedback.innerText = "정답입니다! 🎉";
+                feedback.className = "correct";
+                playTTS("정답입니다! 잘했어요!");
+                
+                setTimeout(() => {
+                    currentIndex++;
+                    if(currentIndex < questions.length) {
+                        loadQuestion();
+                    } else {
+                        showEndScreen();
+                    }
+                }, 2000);
+            } else {
+                feedback.innerText = "아쉬워요. 다시 해볼까요? 🤔";
+                feedback.className = "wrong";
+                playTTS("아쉬워요. 다시 한 번 생각해 볼까요?");
+            }
+        }
+
+        function showEndScreen() {
+            document.getElementById('play-screen').style.display = 'none';
+            document.getElementById('end-screen').classList.add('active');
+            playTTS("모든 문제를 다 풀었습니다. 참 잘했어요!");
+        }
+
+        function resetGame() {
+            document.getElementById('end-screen').classList.remove('active');
+            startGame();
+        }
+
+        // Web Speech API를 활용한 TTS (텍스트 음성 변환) 지원 - 청각적 표상 제공
+        function speakQuestion() {
+            const q = questions[currentIndex];
+            playTTS(q.tts);
+        }
+
+        function playTTS(text) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel(); // 진행중인 음성 취소
+                const msg = new SpeechSynthesisUtterance(text);
+                msg.lang = 'ko-KR';
+                msg.rate = 0.9; // 학생들이 듣기 편하도록 속도를 약간 늦춤
+                window.speechSynthesis.speak(msg);
+            }
+        }
+    </script>
+</body>
+</html>
